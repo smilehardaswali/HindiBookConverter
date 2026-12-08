@@ -72,46 +72,29 @@ class MainActivity : ComponentActivity() {
         PDFBoxResourceLoader.init(applicationContext)
         contentResolver.openInputStream(uri)?.use { input ->
             PDDocument.load(input).use { document ->
-                val resourcePages = linkedMapOf<String, Int>()
+                val counts = linkedMapOf<String, Int>()
+                var pagesWithFonts = 0
                 for (page in document.pages) {
                     val resources = page.resources ?: continue
+                    val pageFonts = linkedSetOf<String>()
                     for (fontKey in resources.fontNames) {
                         val font = try { resources.getFont(fontKey) } catch (_: Exception) { null }
-                        val name = font?.name ?: fontKey.name
-                        resourcePages[name] = (resourcePages[name] ?: 0) + 1
+                        val fontName = font?.name ?: fontKey.name
+                        pageFonts.add(fontName)
                     }
+                    for (fontName in pageFonts) counts[fontName] = (counts[fontName] ?: 0) + 1
+                    if (pageFonts.isNotEmpty()) pagesWithFonts++
                 }
-                val glyphCounts = linkedMapOf<String, Int>()
-                val samples = linkedMapOf<String, StringBuilder>()
-                val stripper = object : PDFTextStripper() {
-                    override fun writeString(text: String, positions: MutableList<TextPosition>) {
-                        for (position in positions) {
-                            val fontName = try { position.font.name } catch (_: Exception) { "Unknown font" }
-                            val value = position.unicode ?: ""
-                            if (value.isNotEmpty()) {
-                                glyphCounts[fontName] = (glyphCounts[fontName] ?: 0) + value.length
-                                val sample = samples.getOrPut(fontName) { StringBuilder() }
-                                if (sample.length < 180) sample.append(value)
-                            }
-                        }
-                        super.writeString(text, positions)
-                    }
-                }
-                stripper.sortByPosition = true
-                stripper.getText(document)
+                val textStripper = PDFTextStripper()
+                val extracted = textStripper.getText(document)
                 val report = StringBuilder()
-                report.append("PDF FONT ANALYSIS - ACTUAL TEXT USAGE\n")
-                report.append("Total pages: ").append(document.numberOfPages).append("\n\n")
-                report.append("FONT | EXTRACTED CHARACTERS | PAGE RESOURCE COUNT\n")
-                val allNames = (resourcePages.keys + glyphCounts.keys).toSortedSet()
-                for (name in allNames) {
-                    report.append(name).append(" | ")
-                        .append(glyphCounts[name] ?: 0).append(" | ")
-                        .append(resourcePages[name] ?: 0).append("\n")
-                    val sample = samples[name]?.toString()?.replace("\n", " ") ?: ""
-                    if (sample.isNotEmpty()) report.append("Sample: ").append(sample).append("\n")
-                }
-                report.append("\nIMPORTANT: Character counts come from text spans and are more useful than page resource counts. A font can still contain English, symbols, or other content. Confirm samples before applying a Hindi mapping.\n")
+                report.append("PDF FONT ANALYSIS\n")
+                report.append("Total pages: ").append(document.numberOfPages).append("\n")
+                report.append("Pages with font resources: ").append(pagesWithFonts).append("\n")
+                report.append("Extracted text characters: ").append(extracted.length).append("\n\n")
+                report.append("FONT NAME | PAGES REFERENCING FONT\n")
+                for ((name, count) in counts.toSortedMap()) report.append(name).append(" | ").append(count).append("\n")
+                report.append("\nNOTE: These are page resource counts, not exact character usage. A font may be present on a page without being used for Hindi text. The report identifies candidate fonts; it does not prove a conversion mapping.\n")
                 return report.toString()
             }
         }
