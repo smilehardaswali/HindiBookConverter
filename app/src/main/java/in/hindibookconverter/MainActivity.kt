@@ -194,7 +194,7 @@ private fun ConverterHome(
         verticalArrangement = Arrangement.Top
     ) {
         Text("Hindi Book Converter", style = MaterialTheme.typography.headlineMedium)
-        Text("Version 1.3.1 • Offline", style = MaterialTheme.typography.labelMedium)
+        Text("Version 2.0.0 • Offline", style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(6.dp))
         Text("Offline • Native Android app")
         Spacer(Modifier.height(18.dp))
@@ -286,7 +286,8 @@ private fun ConverterHome(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
-        Text("Kruti Dev 010 → Unicode", style = MaterialTheme.typography.titleLarge)
+        Text("Legacy font conversion is page-aware in this release. Mixed-font pages and unsupported fonts are listed as warnings. Scanned image-only pages require OCR, which is not included in this offline build.", style = MaterialTheme.typography.bodySmall)
+        /* Text("Kruti Dev 010 → Unicode", style = MaterialTheme.typography.titleLarge)
         Text("Paste selectable Kruti Dev text here. This initial converter handles common sequences; check the result before using it in an official document.")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -313,51 +314,7 @@ private fun ConverterHome(
             convertedText = ""
         }) { Text("Clear") }
         Spacer(Modifier.height(10.dp))
-        Text("Important: This is a text-conversion preview, not yet automatic PDF conversion. DevLys, Chanakya and Walkman mappings are not included in this build.", style = MaterialTheme.typography.bodySmall)
+        Text("Important: This is a text-conversion preview, not yet automatic PDF conversion. DevLys, Chanakya and Walkman mappings are not included in this build.", style = MaterialTheme.typography.bodySmall) */
     }
 }
 
-private object KrutiDev010 {
-    private val replacements = listOf(
-        "f=k" to "त्रि", "क्ष" to "क्ष", "K" to "ज्ञ", "J" to "श्र",
-        "vks" to "ओ", "vkS" to "औ", "vk" to "आ", ",s" to "ऐ",
-        "bZ" to "ई", "b" to "इ", "m" to "उ", "Å" to "ऊ",
-        "[k" to "ख", "x" to "ग", "?k" to "घ", "³" to "ङ",
-        "pk" to "च", "N" to "छ", "t" to "ज", ">" to "झ",
-        ".k" to "ण", "r" to "त", "Fk" to "थ", "n" to "द",
-        "/k" to "ध", "u" to "न", "i" to "प", "Q" to "फ",
-        "c" to "ब", "Hk" to "भ", "e" to "म", ";“" to "य",
-        "y" to "ल", "o" to "व", "'k" to "श", "'" to "श्",
-        "\\\"k" to "ष", "l" to "स", "g" to "ह",
-        "Dk" to "क", "D" to "क्", "Xk" to "ग", "X" to "ग्",
-        "Ck" to "ब", "C" to "ब्", "H" to "भ्", "Ek" to "म",
-        "M" to "ड", "<" to "ढ", "j" to "र", "k" to "ा",
-        "h" to "ी", "q" to "ु", "w" to "ू", "s" to "े",
-        "S" to "ै", "ks" to "ो", "kS" to "ौ", "a" to "ं",
-        "¡" to "ँ", "~" to "्", "+" to "़", "A" to "।",
-        "v" to "अ", "e" to "म", "p" to "च", "t" to "ज",
-        "d" to "क", "x" to "ग", "n" to "द", "r" to "त",
-        "u" to "न", "i" to "प", "c" to "ब", "y" to "ल",
-        "o" to "व", "l" to "स", "g" to "ह", "j" to "र"
-    )
-
-    fun convert(input: String): String {
-        if (input.isBlank()) return ""
-        var text = input
-        // Apply multi-character sequences before single-character mappings.
-        for ((from, to) in replacements.sortedByDescending { it.first.length }) {
-            text = text.replace(from, to)
-        }
-        // Kruti Dev types the short-i sign before its consonant.
-        val chars = text.toCharArray().toMutableList()
-        var i = 0
-        while (i < chars.size - 1) {
-            if (chars[i] == 'f' && chars[i + 1] in 'क'..'ह') {
-                chars[i] = chars[i + 1]
-                chars[i + 1] = 'ि'
-            }
-            i++
-        }
-        return chars.joinToString("")
-    }
-}
