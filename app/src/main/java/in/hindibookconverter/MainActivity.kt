@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,7 +31,9 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     ConverterHome(
                         getFileName = { uri -> queryDisplayName(uri) },
-                        getPdfPageCount = { uri -> countPdfPages(uri) }
+                        getPdfPageCount = { uri -> countPdfPages(uri) },
+                        extractPdfText = { uri -> extractPdfText(uri) },
+                        saveText = { uri, value -> contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(value) } ?: error("Cannot create output file") }
                     )
                 }
             }
@@ -46,6 +51,21 @@ class MainActivity : ComponentActivity() {
         return result
     }
 
+    private fun extractPdfText(uri: Uri): String {
+        PDFBoxResourceLoader.init(applicationContext)
+        contentResolver.openInputStream(uri)?.use { input ->
+            PDDocument.load(input).use { document ->
+                val stripper = PDFTextStripper()
+                stripper.sortByPosition = true
+                stripper.lineSeparator = "\n"
+                stripper.pageStart = "\n\n--- PAGE START ---\n"
+                stripper.pageEnd = "\n"
+                return stripper.getText(document)
+            }
+        }
+        error("Cannot read PDF text")
+    }
+
     private fun countPdfPages(uri: Uri): Int {
         val descriptor: ParcelFileDescriptor =
             contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open this PDF")
@@ -58,9 +78,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ConverterHome(
     getFileName: (Uri) -> String,
-    getPdfPageCount: (Uri) -> Int
+    getPdfPageCount: (Uri) -> Int,
+    extractPdfText: (Uri) -> String,
+    saveText: (Uri, String) -> Unit
 ) {
     var selectedName by remember { mutableStateOf<String?>(null) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var extractedText by remember { mutableStateOf("") }
     var pageCount by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
     var busy by remember { mutableStateOf(false) }
@@ -68,10 +92,18 @@ private fun ConverterHome(
     var convertedText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch {
+            try { withContext(Dispatchers.IO) { saveText(uri, extractedText) }; status = "Text file saved successfully." }
+            catch (e: Exception) { status = "Save failed: " + (e.message ?: "unknown error") }
+        }
+    }
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            selectedUri = uri
+            extractedText = ""
             busy = true
             selectedName = null
             pageCount = null
@@ -83,7 +115,7 @@ private fun ConverterHome(
                     }
                     selectedName = result.first
                     pageCount = result.second
-                    status = "PDF opened. Page counting works; PDF text extraction and whole-book conversion are the next development step."
+                    status = "PDF opened. Page count verified. Tap Extract PDF Text to read selectable text."
                 } catch (e: Exception) {
                     status = "Could not read this PDF: ${e.message ?: "unknown error"}"
                 } finally {
@@ -113,6 +145,25 @@ private fun ConverterHome(
         }
         Spacer(Modifier.height(18.dp))
         Text(status, style = MaterialTheme.typography.bodyMedium)
+        if (selectedName != null) {
+            Button(onClick = {
+                busy = true
+                status = "Extracting selectable PDF text…"
+                scope.launch {
+                    try {
+                        val uri = selectedUri ?: error("Select a PDF first")
+                        extractedText = withContext(Dispatchers.IO) { extractPdfText(uri) }
+                        status = "Extracted " + extractedText.length + " characters. Review and save the TXT file."
+                    } catch (e: Exception) { status = "Text extraction failed: " + (e.message ?: "unknown error") }
+                    finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Extract PDF Text") }
+            if (extractedText.isNotEmpty()) {
+                Text("Extracted " + extractedText.length + " characters")
+                Button(onClick = { savePicker.launch((selectedName ?: "book").substringBeforeLast(".") + "_extracted.txt") }) { Text("Save extracted TXT") }
+                OutlinedTextField(value = extractedText.take(12000), onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth(), minLines = 5, label = { Text("Preview — first 12,000 characters") })
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Kruti Dev 010 → Unicode", style = MaterialTheme.typography.titleLarge)
         Text("Paste selectable Kruti Dev text here. This initial converter handles common sequences; check the result before using it in an official document.")
