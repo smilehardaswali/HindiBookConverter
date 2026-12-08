@@ -9,18 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -58,9 +50,7 @@ class MainActivity : ComponentActivity() {
         val descriptor: ParcelFileDescriptor =
             contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open this PDF")
         descriptor.use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-                return renderer.pageCount
-            }
+            PdfRenderer(pfd).use { renderer -> return renderer.pageCount }
         }
     }
 }
@@ -72,8 +62,10 @@ private fun ConverterHome(
 ) {
     var selectedName by remember { mutableStateOf<String?>(null) }
     var pageCount by remember { mutableStateOf<Int?>(null) }
-    var status by remember { mutableStateOf("Choose a PDF book to begin.") }
+    var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
     var busy by remember { mutableStateOf(false) }
+    var sourceText by remember { mutableStateOf("") }
+    var convertedText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(
@@ -91,7 +83,7 @@ private fun ConverterHome(
                     }
                     selectedName = result.first
                     pageCount = result.second
-                    status = "PDF opened successfully. This starter build verifies file access and page count."
+                    status = "PDF opened. Page counting works; PDF text extraction and whole-book conversion are the next development step."
                 } catch (e: Exception) {
                     status = "Could not read this PDF: ${e.message ?: "unknown error"}"
                 } finally {
@@ -102,36 +94,98 @@ private fun ConverterHome(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(20.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.Top
     ) {
         Text("Hindi Book Converter", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
-        Text("Native Android app • Offline PDF file access")
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = { picker.launch(arrayOf("application/pdf")) },
-            enabled = !busy
-        ) {
+        Spacer(Modifier.height(6.dp))
+        Text("Offline • Native Android app")
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = { picker.launch(arrayOf("application/pdf")) }, enabled = !busy) {
             Text(if (busy) "Please wait…" else "Select PDF")
         }
-        Spacer(Modifier.height(16.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
+        Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(14.dp)) {
                 Text("Selected document", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
                 Text(selectedName ?: "No PDF selected")
-                pageCount?.let {
-                    Spacer(Modifier.height(6.dp))
-                    Text("Pages: $it")
-                }
+                pageCount?.let { Text("Pages: $it") }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(18.dp))
         Text(status, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(24.dp))
-        Text("Development status", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text("This first clean build checks installation, PDF selection and page counting. Legacy Hindi font conversion (Kruti Dev, DevLys, Chanakya and Walkman) is not yet implemented in this APK.")
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        Text("Kruti Dev 010 → Unicode", style = MaterialTheme.typography.titleLarge)
+        Text("Paste selectable Kruti Dev text here. This initial converter handles common sequences; check the result before using it in an official document.")
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = sourceText,
+            onValueChange = { sourceText = it },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            label = { Text("Kruti Dev 010 text") }
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(onClick = { convertedText = KrutiDev010.convert(sourceText) }, enabled = sourceText.isNotBlank()) {
+            Text("Convert to Unicode")
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = convertedText,
+            onValueChange = { convertedText = it },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            label = { Text("Unicode Hindi result") }
+        )
+        TextButton(onClick = {
+            sourceText = ""
+            convertedText = ""
+        }) { Text("Clear") }
+        Spacer(Modifier.height(10.dp))
+        Text("Important: This is a text-conversion preview, not yet automatic PDF conversion. DevLys, Chanakya and Walkman mappings are not included in this build.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private object KrutiDev010 {
+    private val replacements = listOf(
+        "f=k" to "त्रि", "क्ष" to "क्ष", "K" to "ज्ञ", "J" to "श्र",
+        "vks" to "ओ", "vkS" to "औ", "vk" to "आ", ",s" to "ऐ",
+        "bZ" to "ई", "b" to "इ", "m" to "उ", "Å" to "ऊ",
+        "[k" to "ख", "x" to "ग", "?k" to "घ", "³" to "ङ",
+        "pk" to "च", "N" to "छ", "t" to "ज", ">" to "झ",
+        ".k" to "ण", "r" to "त", "Fk" to "थ", "n" to "द",
+        "/k" to "ध", "u" to "न", "i" to "प", "Q" to "फ",
+        "c" to "ब", "Hk" to "भ", "e" to "म", ";“" to "य",
+        "y" to "ल", "o" to "व", "'k" to "श", "'" to "श्",
+        ""k" to "ष", "l" to "स", "g" to "ह",
+        "Dk" to "क", "D" to "क्", "Xk" to "ग", "X" to "ग्",
+        "Ck" to "ब", "C" to "ब्", "H" to "भ्", "Ek" to "म",
+        "M" to "ड", "<" to "ढ", "j" to "र", "k" to "ा",
+        "h" to "ी", "q" to "ु", "w" to "ू", "s" to "े",
+        "S" to "ै", "ks" to "ो", "kS" to "ौ", "a" to "ं",
+        "¡" to "ँ", "~" to "्", "+" to "़", "A" to "।",
+        "v" to "अ", "e" to "म", "p" to "च", "t" to "ज",
+        "d" to "क", "x" to "ग", "n" to "द", "r" to "त",
+        "u" to "न", "i" to "प", "c" to "ब", "y" to "ल",
+        "o" to "व", "l" to "स", "g" to "ह", "j" to "र"
+    )
+
+    fun convert(input: String): String {
+        if (input.isBlank()) return ""
+        var text = input
+        // Apply multi-character sequences before single-character mappings.
+        for ((from, to) in replacements.sortedByDescending { it.first.length }) {
+            text = text.replace(from, to)
+        }
+        // Kruti Dev types the short-i sign before its consonant.
+        val chars = text.toCharArray().toMutableList()
+        var i = 0
+        while (i < chars.size - 1) {
+            if (chars[i] == 'f' && chars[i + 1] in 'क'..'ह') {
+                chars[i] = chars[i + 1]
+                chars[i + 1] = 'ि'
+            }
+            i++
+        }
+        return chars.joinToString("")
     }
 }
