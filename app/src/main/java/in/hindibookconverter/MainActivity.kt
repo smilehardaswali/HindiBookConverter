@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.cos.COSName
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
                         getFileName = { uri -> queryDisplayName(uri) },
                         getPdfPageCount = { uri -> countPdfPages(uri) },
                         extractPdfText = { uri -> extractPdfText(uri) },
+                        analyzePdfFonts = { uri -> analyzePdfFonts(uri) },
                         saveText = { uri, value -> contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(value) } ?: error("Cannot create output file") }
                     )
                 }
@@ -66,6 +68,38 @@ class MainActivity : ComponentActivity() {
         error("Cannot read PDF text")
     }
 
+    private fun analyzePdfFonts(uri: Uri): String {
+        PDFBoxResourceLoader.init(applicationContext)
+        contentResolver.openInputStream(uri)?.use { input ->
+            PDDocument.load(input).use { document ->
+                val counts = linkedMapOf<String, Int>()
+                val examples = linkedMapOf<String, String>()
+                var pagesWithFonts = 0
+                for (page in document.pages) {
+                    val resources = page.resources ?: continue
+                    val pageFonts = linkedSetOf<String>()
+                    for (fontKey in resources.fontNames) {
+                        val font = try { resources.getFont(fontKey) } catch (_: Exception) { null }
+                        val fontName = font?.name ?: fontKey.name
+                        pageFonts.add(fontName)
+                        counts[fontName] = (counts[fontName] ?: 0) + 1
+                        if (!examples.containsKey(fontName)) examples[fontName] = "Font is referenced in PDF resources; text mapping needs span-level validation."
+                    }
+                    if (pageFonts.isNotEmpty()) pagesWithFonts++
+                }
+                val report = StringBuilder()
+                report.append("PDF FONT ANALYSIS\\n")
+                report.append("Total pages: ").append(document.numberOfPages).append("\\n")
+                report.append("Pages with font resources: ").append(pagesWithFonts).append("\\n\\n")
+                report.append("FONT NAME | PAGE RESOURCE COUNT\\n")
+                for ((name, count) in counts.toSortedMap()) report.append(name).append(" | ").append(count).append("\\n")
+                report.append("\\nNOTE: A listed font may be present on a page without being used for Hindi text. This report identifies candidate embedded fonts; it does not prove a conversion mapping.\\n")
+                return report.toString()
+            }
+        }
+        error("Cannot read PDF")
+    }
+
     private fun countPdfPages(uri: Uri): Int {
         val descriptor: ParcelFileDescriptor =
             contentResolver.openFileDescriptor(uri, "r") ?: error("Cannot open this PDF")
@@ -80,11 +114,13 @@ private fun ConverterHome(
     getFileName: (Uri) -> String,
     getPdfPageCount: (Uri) -> Int,
     extractPdfText: (Uri) -> String,
+    analyzePdfFonts: (Uri) -> String,
     saveText: (Uri, String) -> Unit
 ) {
     var selectedName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var extractedText by remember { mutableStateOf("") }
+    var fontReport by remember { mutableStateOf("") }
     var pageCount by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
     var busy by remember { mutableStateOf(false) }
@@ -92,6 +128,12 @@ private fun ConverterHome(
     var convertedText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
+    val saveReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch {
+            try { withContext(Dispatchers.IO) { saveText(uri, fontReport) }; status = "Font report saved." }
+            catch (e: Exception) { status = "Report save failed: " + (e.message ?: "unknown error") }
+        }
+    }
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) scope.launch {
             try { withContext(Dispatchers.IO) { saveText(uri, extractedText) }; status = "Text file saved successfully." }
@@ -158,6 +200,22 @@ private fun ConverterHome(
                     finally { busy = false }
                 }
             }, enabled = !busy) { Text("Extract PDF Text") }
+            Button(onClick = {
+                busy = true
+                status = "Inspecting PDF font resources…"
+                scope.launch {
+                    try {
+                        val uri = selectedUri ?: error("Select a PDF first")
+                        fontReport = withContext(Dispatchers.IO) { analyzePdfFonts(uri) }
+                        status = "Font analysis complete. Save the report and share it for mapping validation."
+                    } catch (e: Exception) { status = "Font analysis failed: " + (e.message ?: "unknown error") }
+                    finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Analyze PDF Fonts") }
+            if (fontReport.isNotEmpty()) {
+                Button(onClick = { saveReportPicker.launch((selectedName ?: "book").substringBeforeLast(".") + "_font_report.txt") }) { Text("Save Font Report") }
+                OutlinedTextField(value = fontReport, onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth(), minLines = 4, label = { Text("Font analysis") })
+            }
             if (extractedText.isNotEmpty()) {
                 Text("Extracted " + extractedText.length + " characters")
                 Button(onClick = { savePicker.launch((selectedName ?: "book").substringBeforeLast(".") + "_extracted.txt") }) { Text("Save extracted TXT") }
