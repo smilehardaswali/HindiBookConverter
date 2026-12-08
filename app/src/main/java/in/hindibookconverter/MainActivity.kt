@@ -172,6 +172,7 @@ private fun ConverterHome(
         verticalArrangement = Arrangement.Top
     ) {
         Text("Hindi Book Converter", style = MaterialTheme.typography.headlineMedium)
+        Text("Version 1.3.1 • Offline", style = MaterialTheme.typography.labelMedium)
         Spacer(Modifier.height(6.dp))
         Text("Offline • Native Android app")
         Spacer(Modifier.height(18.dp))
@@ -190,18 +191,6 @@ private fun ConverterHome(
         if (selectedName != null) {
             Button(onClick = {
                 busy = true
-                status = "Extracting selectable PDF text…"
-                scope.launch {
-                    try {
-                        val uri = selectedUri ?: error("Select a PDF first")
-                        extractedText = withContext(Dispatchers.IO) { extractPdfText(uri) }
-                        status = "Extracted " + extractedText.length + " characters. Review and save the TXT file."
-                    } catch (e: Exception) { status = "Text extraction failed: " + (e.message ?: "unknown error") }
-                    finally { busy = false }
-                }
-            }, enabled = !busy) { Text("Extract PDF Text") }
-            Button(onClick = {
-                busy = true
                 status = "Inspecting PDF font resources…"
                 scope.launch {
                     try {
@@ -212,6 +201,18 @@ private fun ConverterHome(
                     finally { busy = false }
                 }
             }, enabled = !busy) { Text("Analyze PDF Fonts") }
+            Button(onClick = {
+                busy = true
+                status = "Extracting selectable PDF text…"
+                scope.launch {
+                    try {
+                        val uri = selectedUri ?: error("Select a PDF first")
+                        extractedText = withContext(Dispatchers.IO) { extractPdfText(uri) }
+                        status = "Extracted " + extractedText.length + " characters. Review and save the TXT file."
+                    } catch (e: Exception) { status = "Text extraction failed: " + (e.message ?: "unknown error") }
+                    finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Extract PDF Text") }
             if (fontReport.isNotEmpty()) {
                 Button(onClick = { saveReportPicker.launch((selectedName ?: "book").substringBeforeLast(".") + "_font_report.txt") }) { Text("Save Font Report") }
                 OutlinedTextField(value = fontReport, onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth(), minLines = 4, label = { Text("Font analysis") })
