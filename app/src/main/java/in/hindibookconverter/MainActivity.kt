@@ -128,12 +128,16 @@ private fun ConverterHome(
     getPdfPageCount: (Uri) -> Int,
     extractPdfText: (Uri) -> String,
     analyzePdfFonts: (Uri) -> String,
-    saveText: (Uri, String) -> Unit
+    saveText: (Uri, String) -> Unit,
+    convertBook: (Uri, String) -> ConvertedBook,
+    exportBook: (Uri, ConvertedBook, String) -> Unit
 ) {
     var selectedName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var extractedText by remember { mutableStateOf("") }
-    var fontReport by remember { mutableStateOf("") }\n    var convertedBook by remember { mutableStateOf<ConvertedBook?>(null) }\n    var selectedMode by remember { mutableStateOf("Auto detect") }
+    var fontReport by remember { mutableStateOf("") }
+    var convertedBook by remember { mutableStateOf<ConvertedBook?>(null) }
+    var selectedMode by remember { mutableStateOf("Auto detect") }
     var modeExpanded by remember { mutableStateOf(false) }
     var pageCount by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
