@@ -35,7 +35,20 @@ class MainActivity : ComponentActivity() {
                         getPdfPageCount = { uri -> countPdfPages(uri) },
                         extractPdfText = { uri -> extractPdfText(uri) },
                         analyzePdfFonts = { uri -> analyzePdfFonts(uri) },
-                        saveText = { uri, value -> contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(value) } ?: error("Cannot create output file") }
+                        saveText = { uri, value -> contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(value) } ?: error("Cannot create output file") },
+                        convertBook = { uri, mode -> BookEngine(contentResolver, applicationContext).convertPdf(uri, mode) },
+                        exportBook = { uri, book, format ->
+                            val output = contentResolver.openOutputStream(uri) ?: error("Cannot create output file")
+                            output.use { stream ->
+                                val engine = BookEngine(contentResolver, applicationContext)
+                                when (format) {
+                                    "TXT" -> engine.writeTxt(book, stream)
+                                    "HTML" -> engine.writeHtml(book, stream)
+                                    "DOCX" -> engine.writeDocx(book, stream)
+                                    "EPUB" -> engine.writeEpub(book, stream)
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -120,7 +133,7 @@ private fun ConverterHome(
     var selectedName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var extractedText by remember { mutableStateOf("") }
-    var fontReport by remember { mutableStateOf("") }
+    var fontReport by remember { mutableStateOf("") }\n    var convertedBook by remember { mutableStateOf<ConvertedBook?>(null) }\n    var selectedMode by remember { mutableStateOf("Auto detect") }
     var pageCount by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
     var busy by remember { mutableStateOf(false) }
@@ -128,6 +141,10 @@ private fun ConverterHome(
     var convertedText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
+    val txtExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let { target -> convertedBook?.let { book -> scope.launch { try { withContext(Dispatchers.IO) { exportBook(target, book, "TXT") }; status = "TXT exported." } catch (e: Exception) { status = "Export failed: " + (e.message ?: "unknown error") } } } } }
+    val htmlExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { uri -> uri?.let { target -> convertedBook?.let { book -> scope.launch { try { withContext(Dispatchers.IO) { exportBook(target, book, "HTML") }; status = "HTML exported." } catch (e: Exception) { status = "Export failed: " + (e.message ?: "unknown error") } } } } }
+    val docxExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri -> uri?.let { target -> convertedBook?.let { book -> scope.launch { try { withContext(Dispatchers.IO) { exportBook(target, book, "DOCX") }; status = "DOCX exported." } catch (e: Exception) { status = "Export failed: " + (e.message ?: "unknown error") } } } } }
+    val epubExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/epub+zip")) { uri -> uri?.let { target -> convertedBook?.let { book -> scope.launch { try { withContext(Dispatchers.IO) { exportBook(target, book, "EPUB") }; status = "EPUB exported." } catch (e: Exception) { status = "Export failed: " + (e.message ?: "unknown error") } } } } }
     val saveReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) scope.launch {
             try { withContext(Dispatchers.IO) { saveText(uri, fontReport) }; status = "Font report saved." }
