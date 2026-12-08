@@ -134,6 +134,7 @@ private fun ConverterHome(
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var extractedText by remember { mutableStateOf("") }
     var fontReport by remember { mutableStateOf("") }\n    var convertedBook by remember { mutableStateOf<ConvertedBook?>(null) }\n    var selectedMode by remember { mutableStateOf("Auto detect") }
+    var modeExpanded by remember { mutableStateOf(false) }
     var pageCount by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
     var busy by remember { mutableStateOf(false) }
@@ -206,6 +207,46 @@ private fun ConverterHome(
         Spacer(Modifier.height(18.dp))
         Text(status, style = MaterialTheme.typography.bodyMedium)
         if (selectedName != null) {
+            Text("Whole-book conversion", style = MaterialTheme.typography.titleLarge)
+            Text("Auto mode uses font names referenced by each page. Mixed-font pages are flagged for review.")
+            Box {
+                OutlinedButton(onClick = { modeExpanded = true }, enabled = !busy) { Text("Font mode: " + selectedMode) }
+                DropdownMenu(expanded = modeExpanded, onDismissRequest = { modeExpanded = false }) {
+                    listOf("Auto detect", "Kruti Dev 010/020", "Walkman Chanakya", "Chanakya (partial)", "Unicode / unchanged").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = { selectedMode = option; modeExpanded = false })
+                    }
+                }
+            }
+            Button(onClick = {
+                busy = true
+                status = "Converting every PDF page…"
+                scope.launch {
+                    try {
+                        val uri = selectedUri ?: error("Select a PDF first")
+                        convertedBook = withContext(Dispatchers.IO) { convertBook(uri, selectedMode) }
+                        val book = convertedBook!!
+                        status = "Finished: " + book.pages.size + " pages; " + book.convertedPages + " pages changed; " + book.warnings.size + " warnings."
+                    } catch (e: Exception) { status = "Conversion failed: " + (e.message ?: "unknown error") }
+                    finally { busy = false }
+                }
+            }, enabled = !busy) { Text("Convert Complete Book") }
+            if (convertedBook != null) {
+                val book = convertedBook!!
+                Text("Converted " + book.pages.size + " pages • " + book.convertedPages + " pages changed • " + book.warnings.size + " warnings")
+                Text("Export converted book", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = { txtExport.launch("converted_book.txt") }) { Text("TXT") }
+                    Button(onClick = { htmlExport.launch("converted_book.html") }) { Text("HTML") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = { docxExport.launch("converted_book.docx") }) { Text("DOCX") }
+                    Button(onClick = { epubExport.launch("converted_book.epub") }) { Text("EPUB") }
+                }
+                if (book.warnings.isNotEmpty()) {
+                    OutlinedTextField(value = book.warnings.joinToString("\n"), onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth(), minLines = 4, label = { Text("Review warnings") })
+                }
+                OutlinedTextField(value = book.text.take(15000), onValueChange = {}, readOnly = true, modifier = Modifier.fillMaxWidth(), minLines = 8, label = { Text("Unicode preview — first 15,000 characters") })
+            }
             Button(onClick = {
                 busy = true
                 status = "Inspecting PDF font resources…"
