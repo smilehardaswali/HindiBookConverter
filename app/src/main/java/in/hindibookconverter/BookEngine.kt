@@ -150,8 +150,14 @@ class BookEngine(private val resolver: ContentResolver, private val context: and
 
     fun writeEpub(book: ConvertedBook, out: OutputStream) {
         ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry("mimetype"))
-            zip.write("application/epub+zip".toByteArray())
+            val mimeBytes = "application/epub+zip".toByteArray()
+            val mimeEntry = ZipEntry("mimetype")
+            mimeEntry.method = java.util.zip.ZipEntry.STORED
+            mimeEntry.size = mimeBytes.size.toLong()
+            val crc = java.util.zip.CRC32().apply { update(mimeBytes) }
+            mimeEntry.crc = crc.value
+            zip.putNextEntry(mimeEntry)
+            zip.write(mimeBytes)
             zip.closeEntry()
             zip.putNextEntry(ZipEntry("META-INF/container.xml"))
             zip.write("<?xml version=\"1.0\"?><container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>".toByteArray())
