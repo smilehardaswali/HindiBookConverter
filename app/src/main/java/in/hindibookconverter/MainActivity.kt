@@ -156,7 +156,7 @@ private object KrutiDev010 {
         "/k" to "ध", "u" to "न", "i" to "प", "Q" to "फ",
         "c" to "ब", "Hk" to "भ", "e" to "म", ";“" to "य",
         "y" to "ल", "o" to "व", "'k" to "श", "'" to "श्",
-        ""k" to "ष", "l" to "स", "g" to "ह",
+        "\\\"k" to "ष", "l" to "स", "g" to "ह",
         "Dk" to "क", "D" to "क्", "Xk" to "ग", "X" to "ग्",
         "Ck" to "ब", "C" to "ब्", "H" to "भ्", "Ek" to "म",
         "M" to "ड", "<" to "ढ", "j" to "र", "k" to "ा",
