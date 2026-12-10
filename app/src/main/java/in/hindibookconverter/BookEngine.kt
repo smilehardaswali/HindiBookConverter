@@ -35,7 +35,7 @@ class BookEngine(private val resolver: ContentResolver, private val context: and
         return map
     }
 
-    fun convertPdf(uri: Uri, requestedMode: String): ConvertedBook {
+    fun convertPdf(uri: Uri, requestedMode: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): ConvertedBook {
         PDFBoxResourceLoader.init(context)
         resolver.openInputStream(uri)?.use { input ->
             PDDocument.load(input).use { document ->
@@ -70,7 +70,7 @@ class BookEngine(private val resolver: ContentResolver, private val context: and
                         font == "Unicode / unchanged" && raw.any { it.code in 0x20..0x7e } && raw.count { it.code in 0x0900..0x097f } < 4 -> "No supported legacy font confidently identified; text kept unchanged."
                         else -> null
                     }
-                    pages.add(ConvertedPage(index + 1, names.toList(), font, raw, unicode, warning))
+                    pages.add(ConvertedPage(index + 1, names.toList(), font, raw, unicode, warning))\n                    onProgress(index + 1, document.numberOfPages)
                 }
                 val title = document.documentInformation.title?.takeIf { it.isNotBlank() } ?: "Converted Hindi Book"
                 return ConvertedBook(title, pages)
