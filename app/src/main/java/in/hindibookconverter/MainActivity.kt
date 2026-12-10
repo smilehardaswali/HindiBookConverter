@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                         extractPdfText = { uri -> extractPdfText(uri) },
                         analyzePdfFonts = { uri -> analyzePdfFonts(uri) },
                         saveText = { uri, value -> contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(value) } ?: error("Cannot create output file") },
-                        convertBook = { uri, mode -> BookEngine(contentResolver, applicationContext).convertPdf(uri, mode) },
+                        convertBook = { uri, mode, onProgress -> BookEngine(contentResolver, applicationContext).convertPdf(uri, mode, onProgress) },
                         exportBook = { uri, book, format ->
                             val output = contentResolver.openOutputStream(uri) ?: error("Cannot create output file")
                             output.use { stream ->
@@ -129,7 +129,7 @@ private fun ConverterHome(
     extractPdfText: (Uri) -> String,
     analyzePdfFonts: (Uri) -> String,
     saveText: (Uri, String) -> Unit,
-    convertBook: (Uri, String) -> ConvertedBook,
+    convertBook: (Uri, String, (Int, Int) -> Unit) -> ConvertedBook,
     exportBook: (Uri, ConvertedBook, String) -> Unit
 ) {
     var selectedName by remember { mutableStateOf<String?>(null) }
@@ -141,7 +141,7 @@ private fun ConverterHome(
     var modeExpanded by remember { mutableStateOf(false) }
     var pageCount by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf("Choose a PDF book or enter Kruti Dev text below.") }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }\n    var conversionProgress by remember { mutableFloatStateOf(0f) }\n    var progressLabel by remember { mutableStateOf("") }
     var sourceText by remember { mutableStateOf("") }
     var convertedText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -209,7 +209,7 @@ private fun ConverterHome(
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text(status, style = MaterialTheme.typography.bodyMedium)
+        Text(status, style = MaterialTheme.typography.bodyMedium)\n        if (busy && selectedName != null) {\n            Spacer(Modifier.height(8.dp))\n            LinearProgressIndicator(progress = { conversionProgress }, modifier = Modifier.fillMaxWidth())\n            Text(progressLabel, style = MaterialTheme.typography.bodySmall)\n        }
         if (selectedName != null) {
             Text("Whole-book conversion", style = MaterialTheme.typography.titleLarge)
             Text("Auto mode uses font names referenced by each page. Mixed-font pages are flagged for review.")
@@ -227,7 +227,7 @@ private fun ConverterHome(
                 scope.launch {
                     try {
                         val uri = selectedUri ?: error("Select a PDF first")
-                        convertedBook = withContext(Dispatchers.IO) { convertBook(uri, selectedMode) }
+                        convertedBook = withContext(Dispatchers.IO) { convertBook(uri, selectedMode) { page, total ->\n                            scope.launch(Dispatchers.Main) {\n                                conversionProgress = page.toFloat() / total.coerceAtLeast(1)\n                                progressLabel = "Page $page of $total"\n                            }\n                        } }\n                        conversionProgress = 1f\n                        progressLabel = "Conversion complete"
                         val book = convertedBook!!
                         status = "Finished: " + book.pages.size + " pages; " + book.convertedPages + " pages changed; " + book.warnings.size + " warnings."
                     } catch (e: Exception) { status = "Conversion failed: " + (e.message ?: "unknown error") }
